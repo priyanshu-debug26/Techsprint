@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Status</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="page">
+        <div class="card">
+            <div id="status-icon" style="font-size: 60px; margin-bottom: 20px;">✅</div>
+            <h1 class="title">Processed</h1>
+            
+            <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin: 20px 0;">
+                <p class="subtitle" style="margin:0;">Identified Students:</p>
+                <h2 id="names" style="margin: 10px 0; color: var(--primary);">Loading...</h2>
+            </div>
+
+            <img id="res-img" style="display:none; margin-bottom: 20px;">
+
+            <a href="face-capture.html" class="btn">Scan Next</a>
+            <a href="dashboard.html" class="btn secondary">Dashboard</a>
+        </div>
+    </div>
+
+    <script>
+        try {
+            const rawData = localStorage.getItem('last_result');
+            if (!rawData || rawData === "undefined") throw new Error("No data found");
+            
+            const data = JSON.parse(rawData);
+            
+            const list = (data.students && data.students.length) ? data.students.join(', ') : "No Match";
+            document.getElementById('names').innerText = list;
+            
+            if (data.image_url) {
+                document.getElementById('res-img').src = data.image_url;
+                document.getElementById('res-img').style.display = 'block';
+            }
+
+            if (!data.students || data.students.length === 0) {
+                document.getElementById('status-icon').innerText = "⚠️";
+            }
+        } catch (e) {
+            console.error("Parse Error:", e);
+            document.getElementById('names').innerText = "Error loading result";
+            document.getElementById('status-icon').innerText = "❌";
+        }
+    </script>
+</body>
+</html>

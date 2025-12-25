@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teacher Portal</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="page">
+        <div id="dashboard-ui" class="card">
+            <span class="pill">Teacher Portal</span>
+            <h1 class="title">Classroom Manager</h1>
+            <p class="subtitle">Select an action to proceed.</p>
+
+            <div class="grid-layout">
+                <div class="interactive-card" onclick="showScanner()" style="cursor: pointer;">
+                    <div class="card-icon"><i class="fas fa-camera"></i></div>
+                    <div class="card-text">
+                        <h3>Start Scan</h3>
+                        <p>Take Attendance</p>
+                    </div>
+                </div>
+
+                <div class="interactive-card" onclick="openReportModal()" style="cursor: pointer;">
+                    <div class="card-icon"><i class="fas fa-file-invoice"></i></div>
+                    <div class="card-text">
+                        <h3>Class Report</h3>
+                        <p>View & Edit Logs</p>
+                    </div>
+                </div>
+            </div>
+            
+            <a href="role-selection.html" class="btn secondary" style="margin-top:30px;">Logout</a>
+        </div>
+
+        <div id="scanner-ui" class="card" style="display: none; max-width: 800px; margin: 0 auto;">
+            <h2 class="title">Face Scan</h2>
+            
+            <div class="media-container">
+                <video id="camera" autoplay playsinline></video>
+                <div id="loader" class="loader-overlay" style="display: none;">
+                    <i class="fas fa-spinner fa-spin" style="font-size: 3rem; color: var(--primary);"></i>
+                    <p style="margin-top: 1rem; font-weight: 600;">PROCESSING...</p>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 15px; justify-content: center; align-items: center; flex-wrap: wrap;">
+                
+                <label class="btn secondary" style="cursor: pointer;">
+                    <i class="fas fa-upload"></i> Upload
+                    <input type="file" hidden onchange="handleUpload(this)">
+                </label>
+
+                <button id="capture-btn" class="btn" style="min-width: 150px;">
+                    <i class="fas fa-camera"></i> Capture
+                </button>
+
+                <button onclick="hideScanner()" class="btn danger">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="report-overlay" class="modal-overlay">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; margin-bottom:20px;">
+                <h2 class="title" style="font-size:1.5rem; margin:0;">Class Report</h2>
+                <button onclick="closeReportModal()" style="background:none; border:none; color:white; font-size:1.2rem;"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="report-controls">
+                <input type="text" id="search-bar" class="search-input" placeholder="Search student..." onkeyup="filterReport()">
+                <input type="date" id="date-filter" class="date-input" onchange="loadReport()">
+            </div>
+            <div id="report-content" style="max-height:400px; overflow-y:auto;">Loading...</div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById("camera");
+        const loader = document.getElementById("loader");
+        const btn = document.getElementById("capture-btn");
+
+        function showScanner() {
+            document.getElementById('dashboard-ui').style.display = 'none';
+            document.getElementById('scanner-ui').style.display = 'block';
+            navigator.mediaDevices.getUserMedia({ video: true }).then(s => video.srcObject = s);
+        }
+        function hideScanner() {
+            document.getElementById('dashboard-ui').style.display = 'block';
+            document.getElementById('scanner-ui').style.display = 'none';
+            if(video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+        }
+
+        async function processImage(blob) {
+            loader.style.display = "flex"; // Show Loader
+            btn.disabled = true;
+            
+            const fd = new FormData(); 
+            fd.append('image', blob);
+            
+            try {
+                const res = await fetch('/upload_attendance', { method: 'POST', body: fd });
+                const data = await res.json();
+                localStorage.setItem('last_result', JSON.stringify(data));
+                window.location.href = 'attendance-status.html';
+            } catch (e) {
+                alert("Error processing image");
+                loader.style.display = "none"; 
+                btn.disabled = false;
+            }
+        }
+
+        btn.onclick = () => {
+            video.pause();
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            canvas.toBlob(processImage, 'image/jpeg', 0.85);
+        };
+
+        function handleUpload(input) {
+            if(input.files && input.files[0]) {
+                processImage(input.files[0]);
+            }
+        }
+
+        // Report Logic
+        function openReportModal() { document.getElementById('report-overlay').classList.add('active'); document.getElementById('date-filter').valueAsDate = new Date(); loadReport(); }
+        function closeReportModal() { document.getElementById('report-overlay').classList.remove('active'); }
+        
+        async function loadReport() {
+            const container = document.getElementById('report-content');
+            try {
+                const [resS, resH] = await Promise.all([fetch('/get_db_students'), fetch('/get_history')]);
+                const students = await resS.json();
+                const history = await resH.json();
+                const filter = new Date(document.getElementById('date-filter').value).toLocaleDateString('en-US', {month:'short', day:'2-digit'});
+                const present = new Set();
+                
+                history.forEach(log => { 
+                    // FIX: Filter by Academic category
+                    if(log.category === 'Academic' && log.date.includes(filter)) log.students.forEach(s => present.add(s)); 
+                });
+
+                let html = `<table class="data-table"><thead><tr><th>Student</th><th style="text-align:right;">Status</th></tr></thead><tbody id="s-list">`;
+                students.forEach(s => html += `<tr><td class="s-name">${s}</td><td style="text-align:right;">${present.has(s) ? '<span class="status-badge status-present">Present</span>' : '<span class="status-badge status-absent">Absent</span>'}</td></tr>`);
+                container.innerHTML = html + `</tbody></table>`;
+            } catch(e){}
+        }
+        function filterReport() {
+            const q = document.getElementById('search-bar').value.toLowerCase();
+            document.querySelectorAll('#s-list tr').forEach(row => row.style.display = row.querySelector('.s-name').innerText.toLowerCase().includes(q) ? '' : 'none');
+        }
+    </script>
+</body>
+</html>

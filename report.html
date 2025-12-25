@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daily Report</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="page">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="text-align:left;">
+                    <h1 class="title">Daily Report</h1>
+                    <p class="subtitle">Global Attendance Overview</p>
+                </div>
+                <div class="tab-container">
+                    <button class="tab-btn active" onclick="renderReport('Academic')">Academic</button>
+                    <button class="tab-btn" onclick="renderReport('Residential')">Residential</button>
+                </div>
+            </div>
+
+            <hr style="border:0; border-top:1px solid rgba(255,255,255,0.1); margin: 20px 0;">
+
+            <div id="report-container">
+                <p style="text-align:center;">Loading database...</p>
+            </div>
+
+            <div style="margin-top: 30px; text-align:left;">
+                <a href="role-selection.html" class="btn secondary"><i class="fas fa-arrow-left"></i> Back to Menu</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allStudents = [];
+        let historyLogs = [];
+        let currentCategory = 'Academic';
+
+        async function init() {
+            // 1. Get All Students from Database Images
+            const resStudents = await fetch('/get_db_students');
+            allStudents = await resStudents.json();
+
+            // 2. Get History
+            const resHistory = await fetch('/get_history');
+            historyLogs = await resHistory.json();
+
+            renderReport('Academic');
+        }
+
+        function renderReport(category) {
+            currentCategory = category;
+            
+            // UI Toggle
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('active');
+                if(b.innerText === category) b.classList.add('active');
+            });
+
+            const container = document.getElementById('report-container');
+            container.innerHTML = '';
+
+            // Group logs by Date
+            const uniqueDates = [...new Set(historyLogs.map(l => l.date))];
+
+            if(uniqueDates.length === 0) {
+                container.innerHTML = '<p style="padding:20px; color:#94a3b8;">No records found.</p>';
+                return;
+            }
+
+            uniqueDates.forEach(date => {
+                // Filter logs for this date & category
+                const daysLogs = historyLogs.filter(l => l.date === date && l.category === category);
+                
+                // Get list of present students for this day
+                const presentStudents = new Set();
+                daysLogs.forEach(log => {
+                    log.students.forEach(s => presentStudents.add(s));
+                });
+
+                // HTML Construction
+                let html = `
+                    <div class="report-section">
+                        <div class="date-header">${date}</div>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Student Name</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                allStudents.forEach(student => {
+                    const isPresent = presentStudents.has(student);
+                    const statusHtml = isPresent 
+                        ? `<span class="status-badge status-present"><i class="fas fa-check"></i> Present</span>` 
+                        : `<span class="status-badge status-absent"><i class="fas fa-times"></i> Absent</span>`;
+                    
+                    html += `<tr>
+                        <td><strong style="color:white;">${student}</strong></td>
+                        <td>${statusHtml}</td>
+                    </tr>`;
+                });
+
+                html += `</tbody></table></div>`;
+                container.innerHTML += html;
+            });
+        }
+
+        init();
+    </script>
+</body>
+</html>

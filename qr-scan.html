@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scan QR</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="page">
+        <div class="card">
+            <h1 class="title">Scan QR</h1>
+            <p class="subtitle">Point camera at Warden's screen</p>
+            
+            <div id="reader" style="width:100%; border-radius:12px; overflow:hidden; margin-bottom: 20px;"></div>
+            
+            <a href="student-action.html" class="btn secondary">Back</a>
+        </div>
+    </div>
+
+    <div id="success-popup" class="modal-overlay">
+        <div class="modal-box">
+            <div style="color: #10b981; font-size: 3rem; margin-bottom: 10px;">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <h2 style="color: #1e293b; margin: 0;">Attendance Marked!</h2>
+            <p style="color: #64748b;">Your presence has been recorded.</p>
+            <button class="btn" onclick="window.location.href='dashboard.html'" style="margin-top:15px;">View History</button>
+        </div>
+    </div>
+
+    <div id="error-popup" class="modal-overlay">
+        <div class="modal-box">
+            <div style="color: #ef4444; font-size: 3rem; margin-bottom: 10px;">
+                <i class="fas fa-times-circle"></i>
+            </div>
+            <h2 style="color: #1e293b; margin: 0;">Invalid QR</h2>
+            <p style="color: #64748b;">Token expired or incorrect.</p>
+            <button class="btn secondary" onclick="location.reload()" style="margin-top:15px;">Try Again</button>
+        </div>
+    </div>
+
+    <script>
+        let isScanning = true;
+        let html5QrCode;
+
+        async function onScanSuccess(decodedText) {
+            if(!isScanning) return;
+            isScanning = false;
+            
+            // Stop scanning
+            if (html5QrCode) {
+                html5QrCode.stop().then(() => {
+                    html5QrCode.clear();
+                }).catch(() => {});
+            }
+
+            // Send to Server
+            try {
+                const res = await fetch('/mark_qr_attendance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: decodedText })
+                });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    document.getElementById('success-popup').style.display = 'flex';
+                    setTimeout(() => document.getElementById('success-popup').classList.add('active'), 10);
+                } else {
+                    showError();
+                }
+            } catch (e) {
+                showError();
+            }
+        }
+
+        function showError() {
+            document.getElementById('error-popup').style.display = 'flex';
+            setTimeout(() => document.getElementById('error-popup').classList.add('active'), 10);
+        }
+
+        // Initialize scanner with back camera
+        html5QrCode = new Html5Qrcode("reader");
+        
+        async function startScanning() {
+            try {
+                // Get available cameras and prefer back camera
+                const devices = await Html5Qrcode.getCameras();
+                let cameraId = null;
+                
+                // Try to find back camera (environment facing)
+                for (const device of devices) {
+                    if (device.label.toLowerCase().includes('back') || 
+                        device.label.toLowerCase().includes('rear') ||
+                        device.label.toLowerCase().includes('environment')) {
+                        cameraId = device.id;
+                        break;
+                    }
+                }
+                
+                // If no back camera found by label, try to find by facingMode
+                if (!cameraId) {
+                    const backCamera = devices.find(device => {
+                        // Some browsers expose facingMode in device
+                        return device.label.includes('facing back') || 
+                               device.label.includes('facing:environment');
+                    });
+                    if (backCamera) cameraId = backCamera.id;
+                }
+                
+                // If still no back camera, use first camera as fallback
+                if (!cameraId && devices.length > 0) {
+                    cameraId = devices[0].id;
+                }
+
+                const config = {
+                    fps: 10,
+                    qrbox: { width: 250, height: 250 },
+                    aspectRatio: 1.0,
+                    videoConstraints: cameraId 
+                        ? { deviceId: { exact: cameraId } }
+                        : { facingMode: "environment" } // Fallback to environment facing mode
+                };
+
+                await html5QrCode.start(
+                    cameraId || { facingMode: "environment" },
+                    config,
+                    onScanSuccess,
+                    (errorMessage) => {
+                        // Error handling - ignore common scan errors
+                        // Only log actual errors, not scanning attempts
+                    }
+                );
+            } catch (err) {
+                console.error("Camera start error:", err);
+                // Fallback: try with environment facing mode constraint
+                try {
+                    await html5QrCode.start(
+                        { facingMode: "environment" },
+                        {
+                            fps: 10,
+                            qrbox: { width: 250, height: 250 }
+                        },
+                        onScanSuccess,
+                        () => {}
+                    );
+                } catch (fallbackErr) {
+                    console.error("Fallback camera start error:", fallbackErr);
+                    alert("Could not access camera. Please ensure camera permissions are granted.");
+                }
+            }
+        }
+
+        // Start scanning when page loads
+        startScanning();
+    </script>
+</body>
+</html>

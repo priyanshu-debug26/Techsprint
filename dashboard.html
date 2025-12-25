@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Attendance</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="page">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px;">
+                <div style="text-align:left;">
+                    <h1 class="title">My Records</h1>
+                    <p class="subtitle" style="margin-bottom:0;">Attendance History</p>
+                </div>
+                
+                <div class="tab-container">
+                    <button class="tab-btn active" onclick="filterLogs('Academic')">Academic</button>
+                    <button class="tab-btn" onclick="filterLogs('Residential')">Residential</button>
+                </div>
+            </div>
+            
+            <hr style="border:0; border-top:1px solid rgba(255,255,255,0.1); margin: 25px 0;">
+
+            <div id="logs-container" class="grid-layout" style="justify-content: flex-start;">
+                <p style="text-align:center; color: var(--text-muted); width:100%;">Loading...</p>
+            </div>
+
+            <div style="margin-top: 30px; text-align:left;">
+                <a href="student-action.html" class="btn secondary"><i class="fas fa-arrow-left"></i> Back</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-overlay" class="modal-overlay" onclick="closeModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3 id="m-category" style="color:var(--primary); text-transform:uppercase; font-size:0.8rem; letter-spacing:1px; margin-bottom:5px;">CATEGORY</h3>
+            <h2 id="m-date" style="margin:0;">Date</h2>
+            <p id="m-names" style="color:var(--text-muted); margin-top:5px;">Status: Present</p>
+            <div class="modal-image-container"><img id="m-image"></div>
+            <button class="btn" onclick="closeModal()" style="margin-top:20px; width:100%;">Close</button>
+        </div>
+    </div>
+
+    <script>
+        let allLogs = [];
+
+        function filterLogs(category) {
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('active');
+                if(b.innerText === category) b.classList.add('active');
+            });
+
+            const filtered = allLogs.filter(log => log.category === category);
+            const container = document.getElementById('logs-container');
+            
+            if(filtered.length === 0) {
+                container.innerHTML = `<p style="text-align:center; color:#94a3b8; width:100%; padding:40px;">No ${category} records found.</p>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => `
+                <div class="interactive-card" style="height:auto; min-height:150px; padding:20px; align-items:flex-start; cursor:pointer;" onclick="openModal('${item.date}', '${item.students.join(', ')}', '${item.image_url}', '${item.category}')">
+                    <div style="text-align:left;">
+                        <h3 style="font-size:1.2rem;">${item.date}</h3>
+                        <p style="font-size:0.9rem;">${item.time}</p>
+                    </div>
+                    <span class="pill" style="margin:0;">${item.category}</span>
+                </div>
+            `).join('');
+        }
+
+        function openModal(date, names, img, cat) {
+            document.getElementById('m-date').innerText = date;
+            document.getElementById('m-names').innerText = "Identified: " + names;
+            document.getElementById('m-image').src = img;
+            document.getElementById('m-category').innerText = cat;
+            document.getElementById('modal-overlay').classList.add('active');
+        }
+
+        function closeModal() { document.getElementById('modal-overlay').classList.remove('active'); }
+
+        async function init() {
+            try {
+                const res = await fetch('/get_history');
+                allLogs = await res.json();
+                filterLogs('Academic'); 
+            } catch(e) { console.error(e); }
+        }
+        init();
+    </script>
+</body>
+</html>
